@@ -1,0 +1,568 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.2.0
+  description: >-
+    THE OBSERVER EFFECT friends league. Free demo credits only: no purchases,
+    deposits, withdrawals or real money. Rounds are generated on the server by
+    the shared game engine and only animated by the browser.
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: me
+    description: The signed-in player
+  - name: league
+    description: Leaderboard and league play
+  - name: admin
+    description: Master Admin tools
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /me:
+    get:
+      operationId: getMe
+      tags: [me]
+      summary: The signed-in player, the league and their seat
+      description: >-
+        Creates the player on first call. The very first account becomes the
+        Master Admin; later accounts wait for approval. `seat` is present only
+        for approved players.
+      responses:
+        "200":
+          description: The player's league state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      operationId: updateMe
+      tags: [me]
+      summary: Change the display name shown on the leaderboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileUpdate"
+      responses:
+        "200":
+          description: Updated player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Another player already uses that name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /league/leaderboard:
+    get:
+      operationId: getLeaderboard
+      tags: [league]
+      summary: Current season standings and the previous season's podium
+      responses:
+        "200":
+          description: Leaderboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leaderboard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /league/spins:
+    post:
+      operationId: createSpin
+      tags: [league]
+      summary: Play one round
+      description: >-
+        Debits the bet, generates the complete round with the active payout
+        preset and credits the full payout, all in one transaction. The browser
+        then animates the returned round.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpinInput"
+      responses:
+        "201":
+          description: The round and the balance after it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpinResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Not enough credits for this bet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /league/rounds/{roundId}/presented:
+    post:
+      operationId: markRoundPresented
+      tags: [league]
+      summary: Record that the browser finished showing a round
+      parameters:
+        - name: roundId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Recorded (also returned when the round was already marked)
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such round for this player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/players:
+    get:
+      operationId: listPlayers
+      tags: [admin]
+      summary: Every player, including pending join requests
+      responses:
+        "200":
+          description: Players
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminPlayer"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/players/{playerId}:
+    patch:
+      operationId: updatePlayerStatus
+      tags: [admin]
+      summary: Approve, remove or restore a player
+      parameters:
+        - name: playerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerStatusUpdate"
+      responses:
+        "200":
+          description: Updated player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayer"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/payout-preset:
+    put:
+      operationId: setPayoutPreset
+      tags: [admin]
+      summary: Choose the payout preset (applies from the next spin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PayoutPresetInput"
+      responses:
+        "200":
+          description: The league with its new preset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/League"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/seasons:
+    post:
+      operationId: startSeason
+      tags: [admin]
+      summary: End the current season and start a new one
+      description: Every approved player starts the new season with a fresh starting balance.
+      responses:
+        "201":
+          description: The league in its new season
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/League"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+components:
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Not signed in
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Signed in, but not allowed to do this
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    PlayerStatus:
+      type: string
+      enum: [pending, approved, removed]
+
+    PayoutPresetId:
+      type: string
+      enum: [tight, balanced, generous]
+
+    Reality:
+      type: string
+      enum: [mind, earth, cosmos]
+
+    Player:
+      type: object
+      required: [id, displayName, status, isAdmin, createdAt]
+      properties:
+        id:
+          type: integer
+        displayName:
+          type: string
+        status:
+          $ref: "#/components/schemas/PlayerStatus"
+        isAdmin:
+          type: boolean
+          description: True for the Master Admin.
+        createdAt:
+          type: string
+          format: date-time
+
+    League:
+      type: object
+      required: [seasonNumber, seasonStartedAt, presetId, presetChangedAt]
+      properties:
+        seasonNumber:
+          type: integer
+        seasonStartedAt:
+          type: string
+          format: date-time
+        presetId:
+          $ref: "#/components/schemas/PayoutPresetId"
+        presetChangedAt:
+          type: string
+          format: date-time
+
+    SeasonStats:
+      type: object
+      required: [spins, wagered, returned, winningRounds, biggestWin, bonuses, featureCounts, joinedAt]
+      properties:
+        spins:
+          type: integer
+        wagered:
+          type: integer
+        returned:
+          type: integer
+        winningRounds:
+          type: integer
+          description: Rounds that paid anything.
+        biggestWin:
+          type: integer
+        bonuses:
+          type: integer
+        featureCounts:
+          type: object
+          description: Bonus triggers per feature id.
+          additionalProperties:
+            type: integer
+        joinedAt:
+          type: string
+          format: date-time
+
+    HistoryEntry:
+      type: object
+      required: [id, time, reality, totalBet, basePayout, bonusPayout, totalPayout, feature, scatters, balanceAfter]
+      properties:
+        id:
+          type: string
+        time:
+          type: string
+          format: date-time
+        reality:
+          $ref: "#/components/schemas/Reality"
+        totalBet:
+          type: integer
+        basePayout:
+          type: integer
+        bonusPayout:
+          type: integer
+        totalPayout:
+          type: integer
+        feature:
+          type: ["string", "null"]
+          description: Feature id of the bonus, if one triggered.
+        scatters:
+          type: integer
+        balanceAfter:
+          type: integer
+
+    RoundPayload:
+      type: object
+      additionalProperties: true
+      description: >-
+        A complete RoundResult from @workspace/game-engine (base board, trigger
+        and every bonus board). The browser validates it with the engine's
+        round schema before animating it.
+
+    Seat:
+      type: object
+      required: [balance, stats, history, pendingRound]
+      properties:
+        balance:
+          type: integer
+          description: Current demo-credit balance, including every payout already credited.
+        stats:
+          $ref: "#/components/schemas/SeasonStats"
+        history:
+          type: array
+          description: The latest rounds of this season, newest first.
+          items:
+            $ref: "#/components/schemas/HistoryEntry"
+        pendingRound:
+          description: The latest round the browser has not finished showing yet, if any.
+          anyOf:
+            - $ref: "#/components/schemas/RoundPayload"
+            - type: "null"
+
+    Me:
+      type: object
+      required: [player, league, seat]
+      properties:
+        player:
+          $ref: "#/components/schemas/Player"
+        league:
+          $ref: "#/components/schemas/League"
+        seat:
+          description: Present for approved players only.
+          anyOf:
+            - $ref: "#/components/schemas/Seat"
+            - type: "null"
+
+    ProfileUpdate:
+      type: object
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 24
+
+    Standing:
+      type: object
+      required: [rank, playerId, displayName, isAdmin, isYou, balance, spins, biggestWin, bonuses, lastSpinAt]
+      properties:
+        rank:
+          type: ["integer", "null"]
+          description: Null until the player has spun at least once this season.
+        playerId:
+          type: integer
+        displayName:
+          type: string
+        isAdmin:
+          type: boolean
+        isYou:
+          type: boolean
+        balance:
+          type: integer
+        spins:
+          type: integer
+        biggestWin:
+          type: integer
+        bonuses:
+          type: integer
+        lastSpinAt:
+          type: ["string", "null"]
+          format: date-time
+
+    PodiumEntry:
+      type: object
+      required: [place, displayName, balance]
+      properties:
+        place:
+          type: integer
+        displayName:
+          type: string
+        balance:
+          type: integer
+
+    PreviousSeason:
+      type: object
+      required: [seasonNumber, endedAt, podium]
+      properties:
+        seasonNumber:
+          type: integer
+        endedAt:
+          type: ["string", "null"]
+          format: date-time
+        podium:
+          type: array
+          items:
+            $ref: "#/components/schemas/PodiumEntry"
+
+    Leaderboard:
+      type: object
+      required: [league, standings, previousSeason]
+      properties:
+        league:
+          $ref: "#/components/schemas/League"
+        standings:
+          type: array
+          description: Approved players, best first; players who have not spun yet are listed last.
+          items:
+            $ref: "#/components/schemas/Standing"
+        previousSeason:
+          anyOf:
+            - $ref: "#/components/schemas/PreviousSeason"
+            - type: "null"
+
+    SpinInput:
+      type: object
+      required: [totalBet, reality]
+      properties:
+        totalBet:
+          type: integer
+          description: One of the game's bets (10, 20, 50 or 100).
+        reality:
+          $ref: "#/components/schemas/Reality"
+
+    SpinResult:
+      type: object
+      required: [round, balanceAfter, league]
+      properties:
+        round:
+          $ref: "#/components/schemas/RoundPayload"
+        balanceAfter:
+          type: integer
+          description: Balance after the bet and the full payout of this round.
+        league:
+          $ref: "#/components/schemas/League"
+
+    AdminPlayer:
+      type: object
+      required: [id, displayName, email, status, isAdmin, createdAt, balance, spins]
+      properties:
+        id:
+          type: integer
+        displayName:
+          type: string
+        email:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/PlayerStatus"
+        isAdmin:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        balance:
+          type: ["integer", "null"]
+          description: Balance in the current season, if the player has a seat.
+        spins:
+          type: ["integer", "null"]
+
+    PlayerStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [approved, removed]
+
+    PayoutPresetInput:
+      type: object
+      required: [presetId]
+      properties:
+        presetId:
+          $ref: "#/components/schemas/PayoutPresetId"

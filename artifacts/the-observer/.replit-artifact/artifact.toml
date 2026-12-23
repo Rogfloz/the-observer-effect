@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "The Observer Effect"
+description = "THE OBSERVER EFFECT — From Atom to Infinity: a cinematic, fully playable browser slot game using free demo credits only (no purchases, deposits, withdrawals or real money). A 5x3, 10-payline game themed around consciousness, Earth and the cosmos, with three switchable visual realities (Mind, Earth, Cosmos), seven bonus features (Perspective, Observer Effect, Entangled Symbols, Gravity Well, Ego Dissolution, Cosmic Mirror, Higgs Boson Bonus), a feature-preview sandbox, session statistics, spin history, synthesized audio and reduced-motion support. Signed-out visitors play solo practice saved in the browser; signed-in friends join a friends league with their own accounts, Master Admin approval, shared season standings, openly shown payout presets and seasons that reset everyone to 10,000 credits, with every league round settled on the server."
+version = "1.0.0"
+id = "artifacts/the-observer"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19282
+
+[services.development]
+run = "pnpm --filter @workspace/the-observer run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/the-observer", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/the-observer/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19282"
+BASE_PATH = "/"
